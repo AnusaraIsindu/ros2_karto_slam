@@ -156,13 +156,22 @@ SlamKarto::SlamKarto(std::shared_ptr<rclcpp::Node> node_) :
     mapper_ = new karto::Mapper();
     dataset_ = new karto::Dataset();
 
-    // CRITICAL FIX: Force disable loop closure immediately after mapper creation
-    ROS_INFO("FORCE DISABLING LOOP CLOSURE IN KARTO MAPPER");
-    mapper_->setParamDoLoopClosing(false);
-    
-    // Set loop closure parameters to impossible values to ensure it's disabled
-    mapper_->setParamLoopSearchMaximumDistance(0.0);
-    mapper_->setParamLoopMatchMinimumChainSize(1000000);
+    // [ws_fixed] loop closure is a parameter (default false = original behaviour)
+    bool do_loop_closing = false;
+    node->get_parameter("do_loop_closing", do_loop_closing);
+    mapper_->setParamDoLoopClosing(do_loop_closing);
+    ROS_INFO("do_loop_closing: %s", do_loop_closing ? "true" : "false");
+    if (!do_loop_closing) {
+        mapper_->setParamLoopSearchMaximumDistance(0.0);
+        mapper_->setParamLoopMatchMinimumChainSize(1000000);
+    } else {
+        double d; int i;
+        if (node->get_parameter("loop_search_maximum_distance", d)) mapper_->setParamLoopSearchMaximumDistance(d);
+        if (node->get_parameter("loop_match_minimum_chain_size", i)) mapper_->setParamLoopMatchMinimumChainSize(i);
+        if (node->get_parameter("loop_match_maximum_variance_coarse", d)) mapper_->setParamLoopMatchMaximumVarianceCoarse(d);
+        if (node->get_parameter("loop_match_minimum_response_coarse", d)) mapper_->setParamLoopMatchMinimumResponseCoarse(d);
+        if (node->get_parameter("loop_match_minimum_response_fine", d)) mapper_->setParamLoopMatchMinimumResponseFine(d);
+    }
 
     // Now set other parameters
     bool use_scan_matching;
@@ -241,7 +250,7 @@ SlamKarto::SlamKarto(std::shared_ptr<rclcpp::Node> node_) :
     solver_ = new SpaSolver();
     mapper_->SetScanSolver(solver_);
     
-    ROS_INFO("SLAM Karto initialized successfully - LOOP CLOSURE DISABLED");
+    ROS_INFO("SLAM Karto initialized successfully");
 }
 
 SlamKarto::~SlamKarto()
@@ -683,7 +692,8 @@ int
 main(int argc, char** argv)
 {
     rclcpp::init(argc, argv);
-    auto node = rclcpp::Node::make_shared("slam_karto");
+    auto node = rclcpp::Node::make_shared("slam_karto",
+        rclcpp::NodeOptions().automatically_declare_parameters_from_overrides(true));
     std::shared_ptr<SlamKarto> node_ptr;
     node_ptr.reset(new SlamKarto(node));
     
